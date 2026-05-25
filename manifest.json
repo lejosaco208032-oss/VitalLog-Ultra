@@ -1,6 +1,6 @@
 {
   "name": "VitalLog Ultra",
-  "short_name": "VitalLog Ult",
+  "short_name": "VitalLog Ult v2.8",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#0a0d18",
