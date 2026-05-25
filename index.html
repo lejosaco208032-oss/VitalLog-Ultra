@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>VitalLog Ultra</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;500;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #0f172a; overflow-x: hidden; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+
+        /* ── CARD BASE v2.75 + RESPONSIVE SHIELD ── */
+        .card-neo {
+            background: #1e293b;
+            box-shadow: 20px 20px 60px #080c14, -5px -5px 20px #243147;
+            border: 1px solid rgba(255,255,255,0.03);
+            height: 820px;
+            max-height: 95vh; /* Blindaje para pantallas pequeñas */
+            display: flex;
+            flex-direction: column;
+            transition: all 0.3s ease;
+        }
+
+        /* Ajustes Mobile-First Localizados */
+        @media (max-width: 400px) {
+            .card-neo { padding: 1.25rem !important; height: 100vh; max-height: 100vh; border-radius: 0 !important; }
+            body { padding: 0 !important; }
+            #modal, #confirm-overlay { border-radius: 0 !important; }
+            .text-2xl { font-size: 1.25rem !important; }
+            input { font-size: 1rem !important; }
+        }
+
+        /* Soporte para modo Horizontal */
+        @media (max-height: 600px) and (orientation: landscape) {
+            .card-neo { height: auto; max-height: none; overflow-y: auto; }
+            body { align-items: flex-start !important; padding: 1rem; }
+        }
+
+        .input-inner {
+            background: #151f32;
+            box-shadow: inset 4px 4px 8px #0a0f1d, inset -2px -2px 6px #1e293b;
+        }
+        .selected-item {
+            border: 1px solid #3b82f6 !important;
+            background: rgba(59,130,246,0.1) !important;
+        }
+        .icon-container {
+            width: 40px; height: 40px;
+            display: flex; align-items: center;
+            justify-content: center; overflow: hidden;
+        }
+        .btn-emergency-high { background: #e11d48 !important; border: 1px solid #fb7185 !important; }
+        .btn-emergency-low  { background: #2563eb !important; border: 1px solid #60a5fa !important; }
+
+        @keyframes alert-pulse {
+            0%,100% { transform: scale(1); }
+            50%     { transform: scale(1.025); }
+        }
+        .animate-alert { animation: alert-pulse 1.5s infinite; }
+
+        input[type="range"]::-webkit-slider-thumb {
+            appearance: none; width: 24px; height: 24px; /* Optimizado para Touch */
+            background: #3b82f6; border-radius: 50%;
+            border: 2px solid #1e293b; cursor: pointer;
+        }
+
+        /* ── AUTO-BPM PULSE (v4.6.5) ── */
+        .auto-pulse { animation: pulse-border 2s infinite ease-in-out; }
+        @keyframes pulse-border {
+            0%,100% { border-color: rgba(212,175,55,0.15) !important; }
+            50%     {
+                border-color: rgba(212,175,55,0.6) !important;
+                box-shadow: inset 4px 4px 8px #0a0f1d,
+                            inset -2px -2px 6px #1e293b,
+                            0 0 12px rgba(212,175,55,0.14);
+            }
+        }
+
+        /* ── TOAST ── */
+        #toast {
+            transition: transform 0.45s cubic-bezier(0.68,-0.55,0.265,1.55),
+                        opacity 0.3s ease;
+            transform: translateY(140%);
+            opacity: 0;
+            pointer-events: none;
+            width: calc(100% - 2.5rem);
+            margin: 0 auto;
+        }
+        #toast.show {
+            transform: translateY(0);
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        /* ── MODALES ADAPTABLES ── */
+        #modal {
+            display: none;
+            position: absolute; inset: 0;
+            z-index: 200;
+            padding: 1.5rem;
+            flex-direction: column;
+            border-radius: 3rem;
+            background: rgba(15,23,42,0.98);
+            backdrop-filter: blur(24px);
+        }
+        #modal.open { display: flex; }
+
+        #confirm-overlay {
+            display: none;
+            position: absolute; inset: 0;
+            background: rgba(8,12,20,0.92);
+            backdrop-filter: blur(14px);
+            z-index: 400;
+            border-radius: 3rem;
+            align-items: center;
+            justify-content: center;
+            padding: 1.5rem;
+        }
+        #confirm-overlay.open { display: flex; }
+
+        .confirm-box {
+            background: #1e293b;
+            border: 1px solid rgba(255,255,255,0.07);
+            box-shadow: 0 0 60px rgba(0,0,0,0.8);
+            border-radius: 2rem;
+            padding: 2rem 1.5rem;
+            width: 100%;
+            max-width: 320px;
+            text-align: center;
+        }
+    </style>
+
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="VitalLog Ultra">
+    <link rel="apple-touch-icon" href="icons/apple-icon-180x180.png">
+    <meta name="theme-color" content="#151f32">
+    <link rel="manifest" href="manifest.json">
+    <script src="register-sw.js" defer></script>
+    <style>
+        html, body { 
+            overscroll-behavior-y: none !important; 
+            overflow-x: hidden !important;
+            overflow-y: auto !important;
+            -webkit-overflow-scrolling: touch !important;
+            height: auto !important;
+            min-height: 100vh !important;
+        }
+    </style>
+            
+</head>
+<body class="p-4 flex justify-center items-center min-h-screen">
+
+<div class="w-full max-w-sm card-neo p-6 rounded-[3rem] relative overflow-hidden">
+
+    <!-- ══ HEADER ══ -->
+    <div class="flex justify-between items-start mb-4 shrink-0">
+        <div>
+            <p class="text-blue-400 text-[10px] font-bold tracking-[0.4em] uppercase mb-1">Ultra Architect v2.75 · AUTO-BPM</p>
+            <h2 class="text-2xl font-extrabold text-slate-100 italic">Vital<span class="text-slate-500 font-light">Log</span></h2>
+        </div>
+        <div class="flex gap-2">
+            <button onclick="compartirUbicacion()" title="SOS WhatsApp"
+                class="bg-rose-500/20 p-2.5 rounded-xl border border-rose-500/30 text-rose-500 active:scale-90 transition-all touch-manipulation">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" stroke-width="2"/>
+                    <path d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" stroke-width="2"/>
+                </svg>
+            </button>
+            <button onclick="abrirModal()" class="bg-slate-800 p-2.5 rounded-xl border border-white/5 text-slate-300 active:scale-90 transition-all touch-manipulation">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16m-7 6h7"/>
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- ══ SLIDER EDAD ══ -->
+    <div class="space-y-2 mb-4 shrink-0">
+        <div class="flex justify-between items-center px-1">
+            <label class="text-[9px] font-bold text-slate-500 uppercase tracking-widest">Edad</label>
+            <span id="age-display" class="text-blue-400 font-extrabold text-[10px]">25 años</span>
+        </div>
+        <div class="input-inner p-3 rounded-2xl border border-white/5 flex items-center gap-4">
+            <span id="age-icon" class="text-xl">🧑</span>
+            <input id="age-slider" type="range" min="1" max="80" value="25"
+                class="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer touch-none"
+                oninput="syncAge(this.value)">
+        </div>
+    </div>
+
+    <!-- ══ INPUTS ══ -->
+    <div class="grid grid-cols-3 gap-2 mb-4 shrink-0">
+        <div class="space-y-1 text-center">
+            <label class="text-[8px] font-bold text-slate-500 uppercase tracking-widest block">Sist.</label>
+            <input id="sys" type="number" inputmode="numeric" placeholder="---" oninput="calcularPulso()"
+                class="input-inner w-full p-4 rounded-[1.25rem] border border-white/5 text-xl font-light text-white text-center outline-none focus:border-blue-500/50 transition-colors">
+        </div>
+        <div class="space-y-1 text-center">
+            <label class="text-[8px] font-bold text-slate-500 uppercase tracking-widest block">Diast.</label>
+            <input id="dia" type="number" inputmode="numeric" placeholder="---" oninput="calcularPulso()"
+                class="input-inner w-full p-4 rounded-[1.25rem] border border-white/5 text-xl font-light text-white text-center outline-none focus:border-blue-500/50 transition-colors">
+        </div>
+        <div class="space-y-1 text-center">
+            <label class="text-[8px] font-bold uppercase tracking-widest block" style="color:#d4af37;">BPM</label>
+            <input id="bpm" type="text" readonly value="--"
+                class="input-inner auto-pulse w-full p-4 rounded-[1.25rem] border font-black text-center outline-none text-xs"
+                style="color:#d4af37; border-color:rgba(212,175,55,0.2);">
+        </div>
+    </div>
+
+    <button onclick="registrar()"
+        class="w-full bg-blue-600 hover:bg-blue-500 text-white py-4 rounded-2xl font-bold text-[10px] shadow-lg tracking-widest shrink-0 active:scale-95 transition-all mb-4 touch-manipulation">
+        REGISTRAR Y ANALIZAR
+    </button>
+
+    <button id="call-emergency-btn" onclick="llamarEmergencia()"
+        class="w-full text-white py-4 rounded-2xl font-bold text-[9px] tracking-[0.2em] mb-3 animate-alert items-center justify-center gap-2 shrink-0 touch-manipulation"
+        style="display:none;">
+        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M6.62 10.79a15.05 15.05 0 006.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/></svg>
+        LLAMAR A CONTACTO SOS
+    </button>
+
+    <!-- ✅ PANEL DIAGNÓSTICO -->
+    <div id="medical-advice"
+        class="mb-3 p-4 rounded-[2rem] bg-white/5 border border-white/10 transition-all duration-500 shrink-0 relative overflow-hidden shadow-xl"
+        style="opacity:0; transform:translateY(12px);">
+        <div id="advice-glow" class="absolute -right-4 -top-4 w-20 h-20 blur-3xl opacity-20 rounded-full"></div>
+        <div class="flex items-center gap-3 mb-2">
+            <div id="advice-icon" class="w-2 h-2 rounded-full shrink-0"></div>
+            <p id="advice-label" class="text-[9px] font-extrabold uppercase tracking-[0.2em]"></p>
+            <span id="advice-bpm" class="ml-auto text-[8px] font-black shrink-0" style="color:#d4af37;"></span>
+        </div>
+        <p id="advice-def" class="text-[12px] text-white font-bold leading-tight"></p>
+        <p id="tip-text" class="text-[10px] text-slate-400 italic mt-2 border-t border-white/5 pt-2"></p>
+    </div>
+
+    <!-- ✅ HISTORIAL ADAPTABLE -->
+    <div class="flex flex-col flex-grow min-h-0">
+        <div class="flex items-center mb-3 px-1 shrink-0 gap-3">
+            <p class="text-[8px] font-bold text-slate-500 uppercase tracking-widest whitespace-nowrap">Historial</p>
+            <div class="h-px flex-grow bg-white/5"></div>
+            <span id="sel-label" class="text-[8px] text-blue-400 font-bold whitespace-nowrap hidden"></span>
+        </div>
+        <div id="h-list" class="overflow-y-auto no-scrollbar space-y-2.5 flex-grow pr-1 pb-4 touch-pan-y"></div>
+    </div>
+
+    <div id="toast" class="absolute bottom-6 left-4 right-4 p-4 rounded-2xl flex items-center gap-3 shadow-2xl z-[300]">
+        <span id="toast-icon"></span>
+        <p id="toast-msg" class="text-[10px] font-black uppercase tracking-tight text-white"></p>
+    </div>
+
+    <!-- ══ MODAL PRINCIPAL ══ -->
+    <div id="modal">
+        <div class="flex justify-between items-center mb-4 shrink-0">
+            <h3 class="text-white font-bold text-base">Reportes y SOS</h3>
+            <button onclick="cerrarModal()" class="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 text-xl border border-white/5 bg-[#151f32]">&times;</button>
+        </div>
+        <div class="mb-4 p-4 rounded-xl shrink-0 bg-[#151f32] border border-white/5">
+            <label class="text-[8px] font-bold text-blue-400 uppercase tracking-widest block mb-2">📞 Número SOS</label>
+            <input id="emergency-phone" type="tel" inputmode="tel" placeholder="+00 000 000 000" class="w-full bg-transparent text-white text-sm outline-none border-b border-white/10 pb-1">
+            <button onclick="saveSOS()" class="w-full mt-3 py-2 text-blue-400 text-[8px] font-black uppercase rounded-lg border border-blue-500/20 bg-blue-500/10">Guardar</button>
+        </div>
+        <div id="modal-list" class="overflow-y-auto no-scrollbar space-y-2 flex-grow mb-4 min-h-0 touch-pan-y"></div>
+        <div class="grid grid-cols-2 gap-2 mb-2">
+            <button onclick="exportarPDF()" class="bg-blue-600 text-white py-3 rounded-xl font-bold text-[8px] uppercase tracking-widest">PDF</button>
+            <button onclick="exportarCSV()" class="bg-slate-700 text-slate-200 py-3 rounded-xl font-bold text-[8px] uppercase tracking-widest">CSV</button>
+        </div>
+        <button onclick="enviarWhatsApp()" class="w-full bg-emerald-600 text-white py-3 rounded-xl font-bold text-[8px] uppercase tracking-widest mb-2">WhatsApp</button>
+        <button onclick="pedirConfirmacionReset()" class="w-full py-3 rounded-xl font-bold text-[8px] uppercase text-rose-400 bg-rose-400/5 border border-rose-400/20">Borrar Historial</button>
+    </div>
+
+    <!-- ══ MODAL CONFIRMACIÓN ══ -->
+    <div id="confirm-overlay">
+        <div class="confirm-box">
+            <div class="text-3xl mb-4">🗑️</div>
+            <h4 class="text-white font-extrabold text-sm mb-2">¿Borrar todo?</h4>
+            <p class="text-slate-400 text-[10px] mb-6 leading-relaxed">Esta acción eliminará todos los registros permanentemente.</p>
+            <div class="grid grid-cols-2 gap-2">
+                <button onclick="cancelarReset()" class="py-3 rounded-xl font-bold text-[10px] uppercase text-slate-300 border border-white/10 bg-[#151f32]">No</button>
+                <button onclick="ejecutarReset()" class="py-3 rounded-xl font-bold text-[10px] uppercase text-white bg-rose-600 border border-rose-400/30 shadow-lg shadow-rose-600/20">Sí</button>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<script>
+// El script original se mantiene íntegro, solo se añaden etiquetas de inputmode para teclados numéricos móviles.
+const DB_KEY  = 'vlog_db_v2_75_autobpm';
+const SOS_KEY = 'vlog_sos';
+const RANGOS = [
+    { m:1,  x:5,  l:'Infante', i:'🧒', baseBpm:100, s:{min:80,  norm:95,  max:110}, d:{min:55, norm:65, max:79}  },
+    { m:6,  x:19, l:'Joven',   i:'👱', baseBpm:80,  s:{min:100, norm:115, max:120}, d:{min:70, norm:75, max:81}  },
+    { m:20, x:64, l:'Adulto',  i:'🧑', baseBpm:72,  s:{min:110, norm:120, max:135}, d:{min:75, norm:80, max:88}  },
+    { m:65, x:80, l:'Sénior',  i:'👴', baseBpm:65,  s:{min:115, norm:130, max:145}, d:{min:78, norm:85, max:92}  }
+];
+let registros = JSON.parse(localStorage.getItem(DB_KEY)) || [];
+let _toastTimer = null;
+
+function showToast(msg, icon = '✅', color = '#2563eb') {
+    const t = document.getElementById('toast');
+    document.getElementById('toast-msg').innerText = msg;
+    document.getElementById('toast-icon').innerText = icon;
+    t.style.background = color;
+    t.classList.remove('show');
+    void t.offsetWidth;
+    t.classList.add('show');
+    if (_toastTimer) clearTimeout(_toastTimer);
+    _toastTimer = setTimeout(() => t.classList.remove('show'), 3000);
+}
+
+function calcularPulso() {
+    const sys = parseInt(document.getElementById('sys').value);
+    const dia = parseInt(document.getElementById('dia').value);
+    const age = parseInt(document.getElementById('age-slider').value);
+    if (sys && dia && sys > dia) {
+        const pp = sys - dia;
+        const r = getRango(age);
+        let bpm = Math.round(r.baseBpm + (pp - 40) * 0.5);
+        bpm = Math.max(45, Math.min(130, bpm));
+        document.getElementById('bpm').value = `${bpm} BPM`;
+    } else { document.getElementById('bpm').value = '--'; }
+}
+
+function syncAge(v) {
+    const r = getRango(v);
+    document.getElementById('age-display').innerText = `${v} años (${r.l})`;
+    document.getElementById('age-icon').innerText = r.i;
+    calcularPulso();
+}
+
+function getRango(age) { return RANGOS.find(rg => age >= rg.m && age <= rg.x) || RANGOS[2]; }
+
+function registrar() {
+    const s = parseInt(document.getElementById('sys').value);
+    const d = parseInt(document.getElementById('dia').value);
+    const a = parseInt(document.getElementById('age-slider').value);
+    const bpmText = document.getElementById('bpm').value;
+    if (!s || !d || s <= d || bpmText === '--') { showToast('Datos inválidos', '⚠️', '#b45309'); return; }
+    const r = getRango(a);
+    const bpm = parseInt(bpmText);
+    const pp = s - d;
+    const estado = (s > r.s.max || d > r.d.max) ? 'ALTA' : (s < r.s.min || d < r.d.min) ? 'BAJA' : 'NORMAL';
+    const c = { NORMAL:'emerald', BAJA:'blue', ALTA:'rose' }[estado];
+    registros.unshift({
+        id: Date.now(), s, d, a, bpm, pp, estado, icon: r.i, color: c, seleccionado: true,
+        hora: new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}),
+        fecha: new Date().toLocaleDateString('es-ES', {day:'2-digit', month:'short'})
+    });
+    localStorage.setItem(DB_KEY, JSON.stringify(registros));
+    render();
+    updateAdvice(estado, c, bpm, pp);
+    actualizarBotonSOS(estado);
+    showToast(`Registrado: ${estado}`, '❤️', c === 'rose' ? '#dc2626' : '#2563eb');
+}
+
+function actualizarBotonSOS(estado) {
+    const btn = document.getElementById('call-emergency-btn');
+    if (estado !== 'NORMAL') {
+        btn.style.display = 'flex';
+        btn.className = `w-full text-white py-4 rounded-2xl font-bold text-[9px] tracking-[0.2em] mb-3 animate-alert flex items-center justify-center gap-2 shrink-0 ${estado === 'ALTA' ? 'btn-emergency-high' : 'btn-emergency-low'}`;
+    } else { btn.style.display = 'none'; }
+}
+
+function updateAdvice(estado, color, bpm, pp) {
+    const glowMap = { emerald:'#10b981', blue:'#3b82f6', rose:'#e11d48' };
+    const labelMap = { emerald:'#34d399', blue:'#93c5fd', rose:'#fca5a5' };
+    const panel = document.getElementById('medical-advice');
+    document.getElementById('advice-glow').style.background = glowMap[color];
+    document.getElementById('advice-icon').style.background = glowMap[color];
+    document.getElementById('advice-label').innerText = `ANÁLISIS: ${estado}`;
+    document.getElementById('advice-label').style.color = labelMap[color];
+    document.getElementById('advice-bpm').innerText = `${bpm} BPM · PP ${pp}`;
+    const tips = {
+        ALTA: { def:'Presión elevada.', tip:'💡 Reposa y consulta a tu médico.' },
+        BAJA: { def:'Presión baja.', tip:'💡 Hidrátate y reposa.' },
+        NORMAL: { def:'Presión ideal.', tip:'💡 Mantén tus hábitos.' }
+    };
+    document.getElementById('advice-def').innerText = tips[estado].def;
+    document.getElementById('tip-text').innerText = tips[estado].tip;
+    panel.style.opacity = '1';
+    panel.style.transform = 'translateY(0)';
+}
+
+function render() {
+    const selCount = registros.filter(r => r.seleccionado).length;
+    const lbl = document.getElementById('sel-label');
+    lbl.className = selCount > 0 ? 'text-[8px] text-blue-400 font-bold whitespace-nowrap' : 'hidden';
+    lbl.innerText = `${selCount} seleccionado${selCount > 1 ? 's' : ''}`;
+    const html = registros.map((r, i) => `
+        <div onclick="toggleSel(${i})" class="p-3 bg-slate-800/40 rounded-xl border border-white/5 flex justify-between items-center transition-all ${r.seleccionado ? 'selected-item' : ''}">
+            <div class="flex items-center gap-3">
+                <div class="icon-container text-lg">${r.icon}</div>
+                <div>
+                    <div class="text-white font-bold text-xs">${r.s}/${r.d} <span class="text-[8px] font-normal text-slate-500">PP:${r.pp}</span></div>
+                    <div class="text-[7px] font-black uppercase" style="color:${r.color==='emerald'?'#34d399':r.color==='blue'?'#60a5fa':'#fb7185'};">${r.estado} · ${r.a}A</div>
+                </div>
+            </div>
+            <div class="text-right">
+                <div class="text-[7px] text-slate-500">${r.fecha} ${r.hora}</div>
+                <div class="text-[8px] mt-1 font-bold ${r.seleccionado ? 'text-blue-400' : 'text-slate-600'}">${r.seleccionado ? '✓' : '○'}</div>
+            </div>
+        </div>`).join('');
+    document.getElementById('h-list').innerHTML = html;
+    document.getElementById('modal-list').innerHTML = html;
+}
+
+function toggleSel(i) { registros[i].seleccionado = !registros[i].seleccionado; localStorage.setItem(DB_KEY, JSON.stringify(registros)); render(); }
+function abrirModal() { document.getElementById('emergency-phone').value = localStorage.getItem(SOS_KEY) || ''; document.getElementById('modal').classList.add('open'); }
+function cerrarModal() { document.getElementById('modal').classList.remove('open'); }
+function saveSOS() { const v = document.getElementById('emergency-phone').value.trim(); if (!v) return; localStorage.setItem(SOS_KEY, v); showToast('SOS Guardado', '📞'); }
+function llamarEmergencia() { const p = localStorage.getItem(SOS_KEY); if (p) { window.location.href = `tel:${p}`; } else { showToast('Configura SOS', '⚠️'); abrirModal(); } }
+
+function compartirUbicacion() {
+    if (!navigator.geolocation) return;
+    showToast('Obteniendo GPS...', '📍');
+    navigator.geolocation.getCurrentPosition(pos => {
+        const url = `https://www.google.com/maps?q=${pos.coords.latitude},${pos.coords.longitude}`;
+        window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent('🚨 SOS VitalLog:\n📍 ' + url)}`);
+    });
+}
+
+function enviarWhatsApp() {
+    const sel = registros.filter(r => r.seleccionado);
+    if (!sel.length) return;
+    let txt = '📋 *REPORTE VITALOG*\n';
+    sel.forEach(r => { txt += `• ${r.fecha} ${r.s}/${r.d} ${r.bpm}BPM [${r.estado}]\n`; });
+    window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(txt)}`);
+    cerrarModal();
+}
+
+function exportarPDF() {
+    const sel = registros.filter(r => r.seleccionado);
+    if (!sel.length || !window.jspdf) return;
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF();
+    doc.text('REPORTE VITALOG', 14, 16);
+    let y = 30;
+    sel.forEach(r => { doc.text(`${r.fecha} ${r.hora} - ${r.s}/${r.d} - ${r.estado}`, 14, y); y += 10; });
+    doc.save('VitalLog_Report.pdf');
+    cerrarModal();
+}
+
+function exportarCSV() {
+    const sel = registros.filter(r => r.seleccionado);
+    if (!sel.length) return;
+    let csv = 'Fecha,Sistolica,Diastolica,Estado\n';
+    sel.forEach(r => { csv += `${r.fecha},${r.s},${r.d},${r.estado}\n`; });
+    const blob = new Blob([csv], {type:'text/csv'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = 'VitalLog.csv'; a.click();
+    cerrarModal();
+}
+
+function pedirConfirmacionReset() { document.getElementById('confirm-overlay').classList.add('open'); }
+function cancelarReset() { document.getElementById('confirm-overlay').classList.remove('open'); }
+function ejecutarReset() {
+    registros = []; localStorage.removeItem(DB_KEY); render();
+    document.getElementById('medical-advice').style.opacity = '0';
+    document.getElementById('confirm-overlay').classList.remove('open');
+    cerrarModal(); showToast('Historial borrado', '🗑️', '#dc2626');
+}
+
+window.onload = () => { syncAge(25); render(); };
+</script>
+
+    <div id="pwa-install-banner" style="position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(150px); width: 90%; max-width: 400px; background: rgba(15, 23, 42, 0.95); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid rgba(255, 255, 255, 0.1); padding: 14px 18px; border-radius: 16px; display: flex; align-items: center; justify-content: space-between; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.5); z-index: 99999; transition: transform 0.4s ease; font-family: sans-serif;">
+        <div style="display: flex; align-items: center; gap: 12px;">
+            <img src="icons/icon-128x128.png" style="width: 40px; height: 40px; border-radius: 8px; object-fit: cover; background-color: #0a0d18;">
+            <div style="display: flex; flex-direction: column;">
+                <span style="color: #ffffff; font-size: 14px; font-weight: 600;">VitalLog Ultra</span>
+                <span style="color: #94a3b8; font-size: 11px;">Instalar en pantalla de inicio</span>
+            </div>
+        </div>
+        <div style="display: flex; gap: 8px;">
+            <button id="pwa-cancel-btn" style="background: transparent; border: none; color: #64748b; font-size: 12px; cursor: pointer; padding: 6px;">Later</button>
+            <button id="pwa-accept-btn" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); border: none; color: #ffffff; font-size: 12px; font-weight: 600; cursor: pointer; padding: 8px 14px; border-radius: 8px;">Instalar</button>
+        </div>
+    </div>
+    <script>
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault(); window.deferredPrompt = e;
+            const b = document.getElementById('pwa-install-banner');
+            if(b) b.style.transform = 'translateX(-50%) translateY(0)';
+        });
+        document.getElementById('pwa-cancel-btn')?.addEventListener('click', () => {
+            document.getElementById('pwa-install-banner').style.transform = 'translateX(-50%) translateY(150px)';
+        });
+        document.getElementById('pwa-accept-btn')?.addEventListener('click', async () => {
+            if (window.deferredPrompt) {
+                window.deferredPrompt.prompt();
+                window.deferredPrompt = null;
+                document.getElementById('pwa-install-banner').style.transform = 'translateX(-50%) translateY(150px)';
+            }
+        });
+    </script>
+    <script>
+        (function() {
+            document.addEventListener('DOMContentLoaded', function() {
+                var inputs = document.querySelectorAll('input, textarea, select');
+                inputs.forEach(function(el) {
+                    el.addEventListener('touchstart', function(e) {
+                        e.stopPropagation();
+                    }, { passive: true });
+                });
+            });
+        })();
+    </script>
+            
+</body>
+</html>
